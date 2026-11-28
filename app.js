@@ -82,6 +82,7 @@ const PINNED = [
   { a: 3156, b: 3168, title: '「我挑明了说吧」', note: '深夜摊牌，谈待遇和保障' },
   { a: 3916, b: 3954, title: '「我是想做游戏不是想画动画」', note: '谈参与策划：要先熟悉游戏，他说没时间，要的是知情权' },
   { a: 5008, b: 5045, title: '「我只是希望我的声音还是能被更重视一点」', note: '凌晨开麦，通话 3 小时' },
+  { a: 8468, b: 8554, title: '「我希望玩家或者mod制作者得知道我能够提供支持」', note: '想让官方把 mod 作者介绍给他，音说完成工作指标后的空闲时间随他安排，官方没有这个义务' },
   { a: 9080, b: 9084, title: '「我就是舔狗，付出了没回报还要被踢一脚」' },
   { a: 10423, b: 10470, title: '9.30 凌晨：人天统计引发争执' },
   { a: 10471, b: 10499, title: '「想把我替了可以直说」', note: '纸蝶连发，音不回' },
@@ -102,29 +103,43 @@ const TEXTUAL = new Set(['text', 'reply', 'mixed', 'forward', 'legacy_forward'])
 // the text a message shows (a mixed message shows its text parts, not its copied caption)
 const ownText = m => m.k === 'mixed' ? (m.seg || []).filter(s => s.t === 'text').map(s => s.x) : TEXTUAL.has(m.k) ? [m.x] : [];
 const inIdRanges = (R, i) => R.some(([a, b]) => i >= a && i <= b);
-for (const m of msgs) if (ownText(m).some(x => x === MASK)) m.mk = inIdRanges(MASKS.business, m.i) && !inIdRanges(MASKS.sequel, m.i) ? 'business' : 'sequel';
+// (a masked call record or caption of another kind counts too; a mixed message goes by its text parts)
+// A message is sealed only when all of its text is masked: one with a masked part keeps its readable parts.
+const allMasked = m => { const t = ownText(m).filter(Boolean); return t.length > 0 && t.every(x => x === MASK); };
+for (const m of msgs) if (allMasked(m) || (m.k !== 'mixed' && m.x === MASK)) m.mk = inIdRanges(MASKS.business, m.i) && !inIdRanges(MASKS.sequel, m.i) ? 'business' : 'sequel';
 const isMasked = m => m.mk === 'sequel';
 const MASK_REASON = { sequel: '魔女2未公开内容', business: '商务敏感内容' };
 // Masked lines of either kind — with the images / files sent in between them — are sealed: never shown, never
 // opened. Where they would be on screen, each run of them becomes one line "已隐去 N 条 · reason".
 const sealRuns = [];
 {
-  // same breaks as the exchanges below (30 min, new day), so a run is wholly inside or outside a folded exchange
-  const joined = k => msgs[k].t - msgs[k - 1].t <= 30 * 60e3 && msgs[k].d.slice(0, 10) === msgs[k - 1].d.slice(0, 10);
+  const sameDay = (a, b) => msgs[a].d.slice(0, 10) === msgs[b].d.slice(0, 10);
+  const near = k => msgs[k].t - msgs[k - 1].t <= 30 * 60e3 && sameDay(k, k - 1);
+  const textless = m => !ownText(m).some(Boolean);
+  const media = m => ['image', 'file', 'video'].includes(m.k);
   for (let i = 0; i < msgs.length; i++) {
     const kind = msgs[i].mk;
     if (!kind) continue;
-    // extend over masked lines of the same kind and the media between them; it ends on a masked line
-    let j = i;
-    for (let k = i + 1; k < msgs.length && joined(k) && (msgs[k].mk === kind || !ownText(msgs[k]).some(Boolean)); k++) if (msgs[k].mk === kind) j = k;
-    sealRuns.push({ pa: i, pb: j, kind });
+    // a 魔女2 run goes on through the day; business lines stay within one exchange (30 min)
+    const joined = kind === 'sequel' ? k => sameDay(k, k - 1) : near;
+    // extend over masked lines of the same kind and whatever has no text between them; it ends on a masked line
+    let a = i, j = i;
+    for (let k = i + 1; k < msgs.length && joined(k) && (msgs[k].mk === kind || textless(msgs[k])); k++) if (msgs[k].mk === kind) j = k;
+    const prev = sealRuns.at(-1);
+    if (kind === 'sequel') {
+      // files and images sent right before / after are part of the same hidden work
+      while (a - 1 > (prev ? prev.pb : -1) && media(msgs[a - 1]) && near(a)) a--;
+      while (j + 1 < msgs.length && media(msgs[j + 1]) && near(j + 1)) j++;
+    }
+    if (prev && prev.kind === kind && kind === 'sequel' && a === prev.pb + 1 && sameDay(prev.pb, a)) prev.pb = j;
+    else sealRuns.push({ pa: a, pb: j, kind });
     i = j;
   }
   sealRuns.forEach((r, k) => { r.id = k + 1; r.n = r.pb - r.pa + 1; for (let i = r.pa; i <= r.pb; i++) msgs[i].seal = r.id; });
 }
 const topicSegs = [];
 const expandedTopics = new Set(); // Work / daily exchanges start collapsed on every visit.
-// a folded exchange holding 魔女2 lines can never be opened
+// 魔女2 runs stand on their own (see the classifier), so every folded exchange can be opened
 const openable = id => id && !topicSegs[id - 1].sequel;
 const visible = m => !m.seal && (!m.topic || (expandedTopics.has(m.topic) && openable(m.topic)));
 const dateIdx = new Map(dates.map((d, i) => [d, i]));
@@ -776,10 +791,13 @@ const TOPIC_KEEP = new RegExp(`${PAY.source}|${FEEL.source}`, 'i');
         title: t.length > 36 ? t.slice(0, 36) + '…' : t, meta: `${segRange({ pa: x, pb: y })} · ${PEER} ${st.p} 条 / ${SELF} ${st.s} 条` });
     }
     for (const [a, b] of clusters(hits(FEEL), 4)) kept.fill(1, Math.max(pa, a - 1), Math.min(pb, b + 1) + 1);
+    // an annotated line keeps the talk leading up to it
+    for (let k = pa; k <= pb; k++) if (noted.has(msgs[k].i)) kept.fill(1, Math.max(pa, k - 10), Math.min(pb, k + 5) + 1);
     pa = pb + 1;
   }
-  // a sealed 魔女2 run is never split between an open part and a folded one
-  for (const r of sealRuns) if (kept.subarray(r.pa, r.pb + 1).some(Boolean)) kept.fill(1, r.pa, r.pb + 1);
+  // A 魔女2 run is hidden for good and stands on its own ("已隐去 N 条"): it never pulls the talk around it into a
+  // fold that cannot be opened. A business run is never split between an open part and a folded one.
+  for (const r of sealRuns) if (r.kind === 'sequel' || kept.subarray(r.pa, r.pb + 1).some(Boolean)) kept.fill(1, r.pa, r.pb + 1);
   // 1. every stretch of not-kept lines inside a session, classified on its own
   const pieces = [];
   for (let pa = 0; pa < msgs.length;) {
@@ -789,7 +807,8 @@ const TOPIC_KEEP = new RegExp(`${PAY.source}|${FEEL.source}`, 'i');
       if (kept[x]) { x++; continue; }
       let y = x;
       while (y + 1 <= pb && !kept[y + 1]) y++;
-      const stretch = msgs.slice(x, y + 1), texts = stretch.map(msgText);
+      // a sticker is shown as [动画表情]: it is not talk about animation work
+      const stretch = msgs.slice(x, y + 1), texts = stretch.map(m => msgText(m).replace(/\[动画表情\]/g, ''));
       const work = texts.filter(s => WORK.test(s)).length;
       const daily = texts.filter(s => DAILY.test(s)).length;
       const sequel = stretch.some(isMasked);

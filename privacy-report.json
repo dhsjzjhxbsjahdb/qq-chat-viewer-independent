@@ -1177,7 +1177,7 @@
     "pinned_fields": [],
     "public_validation": {
       "notes_sha256": "e1befb9d445019a3f8ce10715151fd89e8bf347d33f2c838e27ed3563840d686",
-      "pinned_sha256": "c54a8461b7b2f884befe395865da45e6148fd08eb7dd4da1763d001d22019262"
+      "pinned_sha256": "615fee0833b01e973d526568aabe00eda862d14eb3215d7867236bcd0b548143"
     },
     "business_source_commit": "b748b833aa672502a3c89df5b1ac5d65d71e6052",
     "business_categories": [
