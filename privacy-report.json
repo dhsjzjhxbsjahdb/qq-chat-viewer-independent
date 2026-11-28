@@ -72,7 +72,7 @@
       "public_data_download_redacted": true
     },
     "validation": {
-      "preserved_content_sha256": "140062a39c3b2ac74ca5c8888fefe26be31ce5e664168c514a73389e7625158e",
+      "preserved_content_sha256": "ce74420a7db7944c142790484b60efb7c7ea2b3680c9f9fa4c3dd05cac3d19e4",
       "ids_dates_sha256": "01b724c4ffccf2c9997473a32a8bb4bd1052ffc3a9e43abf6f3a08e3a3cd2380",
       "metadata_sha256": "5e33c96347d1287712df6d5df731d2531603dcbbb119d8deaef39b1e1b7e758f",
       "untouched_strings": 42158,
@@ -168,6 +168,10 @@
       [
         8135,
         8148
+      ],
+      [
+        8190,
+        8221
       ],
       [
         8222,
@@ -322,8 +326,8 @@
         11201
       ]
     ],
-    "messages_masked": 872,
-    "fields_masked": 923,
+    "messages_masked": 890,
+    "fields_masked": 945,
     "masked_fields": [
       "x (text, reply, mixed, forward, legacy_forward; not the bare \"[引用回复]\" placeholder)",
       "rp.t",
