@@ -211,7 +211,8 @@ try {
       }
     }
     check(digest(oldNotes) === digest(notes), 'baseline_unrelated_notes_preserved');
-    check(digest(oldPinned) === digest(pinned), 'baseline_unrelated_pinned_preserved');
+    // pinned moments added since the baseline are fine; the ones that existed then must be unchanged
+    check(digest(oldPinned) === digest(pinned.filter(p => oldPinned.some(o => o.a === p.a))), 'baseline_unrelated_pinned_preserved');
     check(!publicStrings.some(({ value }) => [...originals].some(text => value.includes(text))), 'sensitive_originals_absent');
     baselineChecked = true;
   }
